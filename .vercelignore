@@ -1,0 +1,7 @@
+/vendor
+/node_modules
+.env
+.env.backup
+.env.production
+/database/*.sqlite*
+/storage/*.key

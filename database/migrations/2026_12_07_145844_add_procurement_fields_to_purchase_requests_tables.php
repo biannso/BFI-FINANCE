@@ -2,7 +2,6 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -36,14 +35,7 @@ return new class extends Migration
             }
         });
 
-        if (DB::getDriverName() === 'sqlite') {
-            $exists = DB::selectOne("SELECT name FROM sqlite_master WHERE type = 'index' AND name = ?", ['purchase_requests_status_created_at_index']);
-            if ($exists === null) {
-                Schema::table('purchase_requests', function (Blueprint $table): void {
-                    $table->index(['status', 'created_at']);
-                });
-            }
-        } else {
+        if (! Schema::hasIndex('purchase_requests', 'purchase_requests_status_created_at_index')) {
             Schema::table('purchase_requests', function (Blueprint $table): void {
                 $table->index(['status', 'created_at']);
             });
