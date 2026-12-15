@@ -107,7 +107,6 @@ class DashboardController extends Controller
         return view('needs.create', [
             'role' => auth()->user()->role,
             'requests' => NeedRequest::with('items')->where('user_id', auth()->id())->latest()->take(5)->get(),
-            'catalog' => AtkItem::query()->where('status', 'active')->orderBy('name')->get(['id', 'name', 'unit']),
         ]);
     }
 }

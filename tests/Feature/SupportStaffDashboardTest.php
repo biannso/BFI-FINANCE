@@ -19,6 +19,42 @@ class SupportStaffDashboardTest extends TestCase
         $response->assertOk()->assertSee('Catat Kebutuhan ATK');
     }
 
+    public function test_support_staff_can_submit_items_without_a_catalog_entry(): void
+    {
+        $support = $this->account('support_staff', 'Bandung');
+
+        $this->actingAs($support)
+            ->get('/kebutuhan-atk')
+            ->assertOk()
+            ->assertSee('items[0][item_name]')
+            ->assertSee('items[0][unit]')
+            ->assertDontSee('Cari dan pilih barang')
+            ->assertDontSee('items[0][atk_item_id]');
+
+        $response = $this->post('/kebutuhan-atk', [
+            'department' => 'Finance',
+            'required_on' => now()->addWeek()->toDateString(),
+            'reason' => 'Pengadaan laptop untuk kebutuhan operasional.',
+            'items' => [[
+                'item_name' => 'Laptop kerja',
+                'unit' => 'unit',
+                'quantity' => 2,
+                'note' => 'Untuk staf baru',
+            ]],
+        ]);
+
+        $needRequest = NeedRequest::query()->where('user_id', $support->id)->firstOrFail();
+
+        $response->assertRedirect('/kebutuhan-atk/'.$needRequest->id);
+        $this->assertDatabaseHas('need_request_items', [
+            'need_request_id' => $needRequest->id,
+            'atk_item_id' => null,
+            'item_name' => 'Laptop kerja',
+            'unit' => 'unit',
+            'quantity' => 2,
+        ]);
+    }
+
     public function test_support_staff_and_operational_staff_permissions_remain_separate(): void
     {
         $support = $this->account('support_staff', 'Bandung');
