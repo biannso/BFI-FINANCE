@@ -7,13 +7,10 @@
     <link rel="stylesheet" href="{{ asset('css/operational.css') }}">
     <link rel="stylesheet" href="{{ asset('css/modules.css') }}">
 </head>
-<body class="operational-page">
+<body class="operational-page manager-page">
     @include('partials.manager-sidebar', ['active' => 'assets'])
     <div class="workspace">
-        <header class="topbar">
-            <div class="topbar-context">Laporan Manajemen</div>
-            <div class="topbar-actions"><strong>{{ auth()->user()->name }}</strong></div>
-        </header>
+        @include('partials.manager-topbar')
 
         <main class="content asset-report-content">
             <div class="page-heading">
