@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="id">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Detail Pengajuan | BFI Finance</title><link rel="stylesheet" href="{{ asset('css/operational.css') }}"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Detail Pengajuan | BFI Finance</title><link rel="stylesheet" href="{{ asset('css/operational.css') }}"><link rel="stylesheet" href="{{ asset('css/modules.css') }}"></head>
 <body class="operational-page manager-page">
     @include('partials.manager-sidebar', ['active' => 'approvals'])
     <div class="workspace">
