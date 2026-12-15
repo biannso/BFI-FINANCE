@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AtkItem;
 use App\Models\NeedRequest;
 use App\Services\ActivityLogger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class NeedRequestController extends Controller
@@ -38,12 +40,12 @@ class NeedRequestController extends Controller
             'required_on' => ['required', 'date', 'after_or_equal:today'],
             'reason' => ['required', 'string', 'max:2000'],
             'items' => ['required', 'array', 'min:1'],
-            'items.*.item_name' => ['required', 'string', 'max:255'],
-            'items.*.unit' => ['required', 'string', 'max:255'],
+            'items.*.atk_item_id' => ['required', 'integer', 'distinct', Rule::exists('atk_items', 'id')->where('status', 'active')],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:10000'],
             'items.*.note' => ['nullable', 'string', 'max:255'],
         ], [
             'required_on.after_or_equal' => 'Tanggal kebutuhan harus hari ini atau setelahnya.',
+            'items.*.atk_item_id.exists' => 'Pilih barang aktif dari katalog.',
         ]);
 
         $needRequest = DB::transaction(function () use ($data, $activityLogger): NeedRequest {
@@ -57,10 +59,11 @@ class NeedRequestController extends Controller
             ]);
 
             foreach ($data['items'] as $item) {
+                $atkItem = AtkItem::query()->where('status', 'active')->lockForUpdate()->findOrFail($item['atk_item_id']);
                 $needRequest->items()->create([
-                    'atk_item_id' => null,
-                    'item_name' => $item['item_name'],
-                    'unit' => $item['unit'],
+                    'atk_item_id' => $atkItem->id,
+                    'item_name' => $atkItem->name,
+                    'unit' => $atkItem->unit,
                     'quantity' => $item['quantity'],
                     'note' => $item['note'] ?? null,
                 ]);

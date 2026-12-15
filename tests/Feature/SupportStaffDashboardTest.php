@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AtkItem;
 use App\Models\NeedRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,27 +20,35 @@ class SupportStaffDashboardTest extends TestCase
         $response->assertOk()->assertSee('Catat Kebutuhan ATK');
     }
 
-    public function test_support_staff_can_submit_items_without_a_catalog_entry(): void
+    public function test_support_staff_can_request_catalog_items_with_zero_stock(): void
     {
         $support = $this->account('support_staff', 'Bandung');
+        $item = AtkItem::create([
+            'code' => 'ATK-ZERO-001',
+            'name' => 'Map Arsip Khusus',
+            'category' => 'Perlengkapan Arsip',
+            'unit' => 'Buah',
+            'stock' => 0,
+            'minimum_stock' => 5,
+            'status' => 'active',
+            'created_by' => $support->id,
+        ]);
 
         $this->actingAs($support)
             ->get('/kebutuhan-atk')
             ->assertOk()
-            ->assertSee('items[0][item_name]')
-            ->assertSee('items[0][unit]')
-            ->assertDontSee('Cari dan pilih barang')
-            ->assertDontSee('items[0][atk_item_id]');
+            ->assertSee('Cari dan pilih barang')
+            ->assertSee('Map Arsip Khusus')
+            ->assertSee('items[0][atk_item_id]');
 
         $response = $this->post('/kebutuhan-atk', [
             'department' => 'Finance',
             'required_on' => now()->addWeek()->toDateString(),
-            'reason' => 'Pengadaan laptop untuk kebutuhan operasional.',
+            'reason' => 'Kebutuhan perlengkapan arsip untuk operasional.',
             'items' => [[
-                'item_name' => 'Laptop kerja',
-                'unit' => 'unit',
+                'atk_item_id' => $item->id,
                 'quantity' => 2,
-                'note' => 'Untuk staf baru',
+                'note' => 'Untuk pengarsipan dokumen',
             ]],
         ]);
 
@@ -48,10 +57,14 @@ class SupportStaffDashboardTest extends TestCase
         $response->assertRedirect('/kebutuhan-atk/'.$needRequest->id);
         $this->assertDatabaseHas('need_request_items', [
             'need_request_id' => $needRequest->id,
-            'atk_item_id' => null,
-            'item_name' => 'Laptop kerja',
-            'unit' => 'unit',
+            'atk_item_id' => $item->id,
+            'item_name' => 'Map Arsip Khusus',
+            'unit' => 'Buah',
             'quantity' => 2,
+        ]);
+        $this->assertDatabaseHas('atk_items', [
+            'id' => $item->id,
+            'stock' => 0,
         ]);
     }
 

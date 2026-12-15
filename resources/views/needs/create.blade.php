@@ -32,14 +32,14 @@
                 </section>
 
                 <section class="form-section items-section">
-                    <div class="section-heading section-heading-items"><span class="section-index">02</span><div><h2>Rincian Barang</h2><p>Tulis nama barang dan masukkan jumlah yang dibutuhkan.</p></div><button type="button" class="button button-secondary" id="add-item"><span class="button-plus">&#65291;</span>Tambah Barang</button></div>
-                    <div class="table-scroll form-table-scroll"><table class="data-table item-entry-table"><thead><tr><th class="number-col">No.</th><th>Nama Barang <b>*</b></th><th>Satuan <b>*</b></th><th>Jumlah <b>*</b></th><th>Catatan (opsional)</th><th class="action-col">Aksi</th></tr></thead><tbody id="items-list">
-                        @foreach (old('items', [['item_name' => '', 'unit' => '', 'quantity' => 1, 'note' => '']]) as $index => $item)
-                            <tr class="item-row"><td class="row-number">{{ $loop->iteration }}</td><td><input type="text" name="items[{{ $index }}][item_name]" maxlength="255" placeholder="Contoh: Laptop" value="{{ $item['item_name'] ?? '' }}" required></td><td><input type="text" name="items[{{ $index }}][unit]" maxlength="255" placeholder="Contoh: unit" value="{{ $item['unit'] ?? '' }}" required></td><td><input type="number" name="items[{{ $index }}][quantity]" min="1" max="10000" value="{{ $item['quantity'] ?? 1 }}" required></td><td><input type="text" name="items[{{ $index }}][note]" maxlength="255" placeholder="Contoh: administrasi harian" value="{{ $item['note'] ?? '' }}"></td><td><button class="remove-item" type="button" aria-label="Hapus barang"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 14h11l1-14M9 7V4h6v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td></tr>
+                    <div class="section-heading section-heading-items"><span class="section-index">02</span><div><h2>Rincian Barang</h2><p>Pilih barang dan masukkan jumlah yang dibutuhkan.</p></div><button type="button" class="button button-secondary" id="add-item"><span class="button-plus">&#65291;</span>Tambah Barang</button></div>
+                    <div class="table-scroll form-table-scroll"><table class="data-table item-entry-table"><thead><tr><th class="number-col">No.</th><th>Barang ATK <b>*</b></th><th>Satuan</th><th>Jumlah <b>*</b></th><th>Catatan (opsional)</th><th class="action-col">Aksi</th></tr></thead><tbody id="items-list">
+                        @foreach (old('items', [['atk_item_id' => '', 'quantity' => 1, 'note' => '']]) as $index => $item)
+                            <tr class="item-row"><td class="row-number">{{ $loop->iteration }}</td><td><select class="item-select" name="items[{{ $index }}][atk_item_id]" required><option value="">Cari dan pilih barang</option>@foreach ($catalog as $option)<option value="{{ $option->id }}" @selected(($item['atk_item_id'] ?? '') == $option->id)>{{ $option->name }}</option>@endforeach</select></td><td><span class="unit-label">{{ $catalog->firstWhere('id', (int) ($item['atk_item_id'] ?? 0))?->unit ?? '&#8212;' }}</span></td><td><input type="number" name="items[{{ $index }}][quantity]" min="1" max="10000" value="{{ $item['quantity'] ?? 1 }}" required></td><td><input type="text" name="items[{{ $index }}][note]" maxlength="255" placeholder="Contoh: administrasi harian" value="{{ $item['note'] ?? '' }}"></td><td><button class="remove-item" type="button" aria-label="Hapus barang"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M10 11v6m4-6v6M5.5 7l1 14h11l1-14M9 7V4h6v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button></td></tr>
                         @endforeach
                     </tbody></table></div>
                     @error('items')<small class="field-error items-error">{{ $message }}</small>@enderror
-                    <div class="table-note"><span>i</span> Nama barang dan satuan dapat diisi bebas, termasuk aset dan kebutuhan operasional lainnya. Kebutuhan akan dikirim untuk pemeriksaan setelah disimpan.</div>
+                    <div class="table-note"><span>i</span> Barang dan satuan mengikuti katalog yang tersedia. Kebutuhan akan dikirim untuk pemeriksaan setelah disimpan.</div>
                 </section>
 
                 <div class="form-footer"><p><b>*</b> Wajib diisi</p><div><a class="button button-secondary" href="{{ route('needs.index') }}">Batal</a><button class="button button-primary" type="submit">Kirim Kebutuhan <span>&#8594;</span></button></div></div>
@@ -47,26 +47,30 @@
         </main>
     </div>
     <script>
+        const catalog = @json($catalog->mapWithKeys(fn ($item) => [$item->id => ['name' => $item->name, 'unit' => $item->unit]]));
         const list = document.getElementById('items-list');
         const countRows = () => {
             [...list.querySelectorAll('.item-row')].forEach((row, index) => {
                 row.querySelector('.row-number').textContent = index + 1;
-                row.querySelector('input[name*="[item_name]"]').name = `items[${index}][item_name]`;
-                row.querySelector('input[name*="[unit]"]').name = `items[${index}][unit]`;
+                row.querySelector('.item-select').name = `items[${index}][atk_item_id]`;
                 row.querySelector('input[type="number"]').name = `items[${index}][quantity]`;
-                row.querySelector('input[name*="[note]"]').name = `items[${index}][note]`;
+                row.querySelector('input[type="text"]').name = `items[${index}][note]`;
                 row.querySelector('.remove-item').disabled = list.querySelectorAll('.item-row').length === 1;
             });
         };
+        const updateUnit = (select) => {
+            select.closest('tr').querySelector('.unit-label').textContent = catalog[select.value]?.unit || '\u2014';
+            if (catalog[select.value]) select.options[select.selectedIndex].textContent = catalog[select.value].name;
+        };
         document.getElementById('add-item').addEventListener('click', () => {
             const row = list.querySelector('.item-row').cloneNode(true);
-            row.querySelector('input[name*="[item_name]"]').value = '';
-            row.querySelector('input[name*="[unit]"]').value = '';
+            row.querySelector('.item-select').value = '';
             row.querySelector('input[type="number"]').value = '1';
-            row.querySelector('input[name*="[note]"]').value = '';
+            row.querySelector('input[type="text"]').value = '';
+            row.querySelector('.unit-label').textContent = '\u2014';
             list.appendChild(row);
             countRows();
-            row.querySelector('input[name*="[item_name]"]').focus();
+            row.querySelector('.item-select').focus();
         });
         list.addEventListener('click', (event) => {
             const removeButton = event.target.closest('.remove-item');
@@ -74,6 +78,9 @@
                 removeButton.closest('.item-row').remove();
                 countRows();
             }
+        });
+        list.addEventListener('change', (event) => {
+            if (event.target.matches('.item-select')) updateUnit(event.target);
         });
         countRows();
 
