@@ -20,6 +20,7 @@
                     <h1>Laporan Pengeluaran</h1>
                     <p class="page-subtitle">Pengeluaran aktual dari barang yang telah diterima dan pembelian langsung.</p>
                 </div>
+                <a class="button button-secondary" href="{{ route('manager.reports.expenses.export', ['start_date' => $range['startDate'], 'end_date' => $range['endDate']]) }}">Unduh CSV</a>
             </div>
 
             <form method="GET" action="{{ route('manager.reports.expenses') }}" class="panel filter-panel expense-filter-panel">

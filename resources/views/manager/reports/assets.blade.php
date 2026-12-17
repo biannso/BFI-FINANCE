@@ -19,6 +19,7 @@
                     <h1>Laporan Aset</h1>
                     <p class="page-subtitle">Daftar aset kantor beserta kondisi, lokasi, dan nilai perolehannya.</p>
                 </div>
+                <a class="button button-secondary" href="{{ route('manager.reports.assets.export', ['search' => $filters['search'], 'condition' => $filters['condition']]) }}">Unduh CSV</a>
             </div>
 
             <section class="summary-grid asset-summary-grid" aria-label="Ringkasan kondisi aset">
@@ -67,11 +68,12 @@
                             <tr>
                                 <th>Kode aset</th>
                                 <th>Nama</th>
+                                <th>Jumlah</th>
                                 <th>Kategori</th>
                                 <th>Lokasi</th>
                                 <th>Kondisi</th>
                                 <th>Tanggal perolehan</th>
-                                <th>Nilai perolehan</th>
+                                <th>Nilai total</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -79,6 +81,7 @@
                                 <tr>
                                     <td class="asset-code-cell">{{ $asset->asset_code }}</td>
                                     <td class="asset-name-cell">{{ $asset->name }}</td>
+                                    <td>{{ number_format($asset->quantity, 0, ',', '.') }}</td>
                                     <td>{{ $asset->category ?: '—' }}</td>
                                     <td>{{ $asset->location ?: '—' }}</td>
                                     <td>
@@ -87,11 +90,11 @@
                                         </span>
                                     </td>
                                     <td>{{ $asset->acquired_on?->format('d M Y') ?: '—' }}</td>
-                                    <td class="asset-value-cell">Rp {{ number_format((float) $asset->acquisition_value, 0, ',', '.') }}</td>
+                                    <td class="asset-value-cell">Rp {{ number_format((float) $asset->acquisition_value * $asset->quantity, 0, ',', '.') }}</td>
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="7">
+                                    <td colspan="8">
                                         <div class="asset-empty-state">
                                             <strong>Tidak ada aset yang cocok</strong>
                                             <span>Coba ubah kata kunci atau pilih kondisi lain.</span>

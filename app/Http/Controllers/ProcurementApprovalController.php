@@ -34,7 +34,8 @@ class ProcurementApprovalController extends Controller
     {
         abort_unless(auth()->user()?->role === 'operation_manager', 403);
         abort_unless($this->branchRequests()->whereKey($purchaseRequest->id)->exists(), 404);
-        $data = $request->validate(['decision' => ['required', 'in:approved,rejected,revision'], 'comment' => ['nullable', 'string', 'max:1000', 'required_if:decision,rejected,revision', 'min:5']]);
+        $allowedDecisions = $purchaseRequest->need_request_id === null ? 'approved,rejected' : 'approved,rejected,revision';
+        $data = $request->validate(['decision' => ['required', 'in:'.$allowedDecisions], 'comment' => ['nullable', 'string', 'max:1000', 'required_if:decision,rejected,revision', 'min:5']]);
         DB::transaction(function () use ($purchaseRequest, $data, $activityLogger): void {
             $locked = PurchaseRequest::query()->lockForUpdate()->findOrFail($purchaseRequest->id);
             abort_unless($locked->status === 'submitted', 409, 'Pengajuan ini sudah diputuskan.');

@@ -40,10 +40,12 @@ class InventoryController extends Controller
             ->orderBy('name')
             ->paginate(15)
             ->withQueryString();
+        $stockItems = AtkItem::query()->where('item_type', 'atk')->where('status', 'active')->orderBy('name')->get();
         $mutations = StockMutation::query()->with(['item', 'user'])->latest()->paginate(12, ['*'], 'mutations_page');
 
         return view('support.stock.index', [
             'items' => $items,
+            'stockItems' => $stockItems,
             'mutations' => $mutations,
             'filters' => ['search' => $search, 'stock' => $filters['stock'] ?? 'all'],
         ]);

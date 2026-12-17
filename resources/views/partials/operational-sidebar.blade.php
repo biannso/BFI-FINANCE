@@ -13,7 +13,7 @@
         <nav class="side-nav" aria-label="Navigasi Operational Staff">
             <a class="nav-link {{ ($active ?? '') === 'dashboard' ? 'active' : '' }}" href="{{ route('dashboard') }}"><span class="nav-icon">&#9635;</span>Dashboard</a>
             <a class="nav-link {{ ($active ?? '') === 'inspection' ? 'active' : '' }}" href="{{ route('support.inspections.index') }}"><span class="nav-icon">&#128196;</span>Pemeriksaan Kebutuhan ATK</a>
-            <a class="nav-link {{ ($active ?? '') === 'procurement' ? 'active' : '' }}" href="{{ route('support.procurement.index') }}"><span class="nav-icon">&#128203;</span>Pengajuan Pengadaan</a>
+            <a class="nav-link {{ ($active ?? '') === 'procurement' ? 'active' : '' }}" href="{{ route('operational.procurement.index') }}"><span class="nav-icon">&#128203;</span>Pengajuan Pengadaan</a>
             <a class="nav-link {{ ($active ?? '') === 'items' ? 'active' : '' }}" href="{{ route('support.items.index') }}"><span class="nav-icon">&#9638;</span>Data Barang ATK</a>
             <a class="nav-link {{ ($active ?? '') === 'receipts' ? 'active' : '' }}" href="{{ route('operational.receipts.index') }}"><span class="nav-icon">&#10003;</span>Penerimaan Barang</a>
             <a class="nav-link {{ ($active ?? '') === 'stock' ? 'active' : '' }}" href="{{ route('operational.stock.index') }}"><span class="nav-icon">&#8644;</span>Mutasi Stok</a>

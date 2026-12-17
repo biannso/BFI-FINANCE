@@ -12,7 +12,7 @@
         <a class="nav-link {{ ($active ?? '') === 'expenses' ? 'active' : '' }}" href="{{ route('manager.reports.expenses') }}"><span class="nav-icon">▤</span>Laporan Pengeluaran</a>
         <a class="nav-link {{ ($active ?? '') === 'assets' ? 'active' : '' }}" href="{{ route('manager.reports.assets') }}"><span class="nav-icon">▣</span>Laporan Aset</a>
         <a class="nav-link" href="{{ route('manager.procurements.index') }}"><span class="nav-icon">▤</span>Persetujuan Pengadaan</a>
-        <a class="nav-link" href="{{ route('operational.direct-purchases.index') }}"><span class="nav-icon">＋</span>Riwayat Pembelian Langsung</a>
+        <a class="nav-link {{ ($active ?? '') === 'direct-purchases' ? 'active' : '' }}" href="{{ route('manager.direct-purchases.index') }}"><span class="nav-icon">＋</span>Riwayat Pembelian Langsung</a>
         <a class="nav-link" href="{{ route('operational.activity.index') }}"><span class="nav-icon">↻</span>Riwayat Aktivitas</a>
     </nav>
     <div class="sidebar-bottom"><span>© 2026 PT BFI Finance Indonesia Tbk.</span><span><i></i>Khusus pengguna berwenang</span></div>

@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\PurchaseRequest;
 use App\Models\Vendor;
+use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class VendorOrderController extends Controller
@@ -38,6 +41,42 @@ class VendorOrderController extends Controller
         return view('vendor.orders.show', compact('purchaseRequest'));
     }
 
+    public function ship(PurchaseRequest $purchaseRequest, ActivityLogger $activityLogger): RedirectResponse
+    {
+        $this->authorizeVendor();
+        abort_unless($this->assignedOrders()->whereKey($purchaseRequest->id)->exists(), 404);
+
+        DB::transaction(function () use ($purchaseRequest, $activityLogger): void {
+            $vendorId = Vendor::query()->where('user_id', auth()->id())->value('id');
+            $lockedOrder = PurchaseRequest::query()->lockForUpdate()->findOrFail($purchaseRequest->id);
+
+            abort_unless($vendorId !== null && $lockedOrder->vendor_id === $vendorId, 404);
+            abort_unless($lockedOrder->status === 'forwarded', 409, 'Pesanan ini tidak lagi menunggu pengiriman.');
+
+            $lockedOrder->update(['status' => 'shipped']);
+            $activityLogger->record(auth()->user(), 'procurement_shipped_by_vendor', $lockedOrder);
+        });
+
+        return redirect()->route('vendor.orders.show', $purchaseRequest)->with('status', 'Status pesanan berubah menjadi sedang dikirim.');
+    }
+
+    public function arrive(PurchaseRequest $purchaseRequest, ActivityLogger $activityLogger): RedirectResponse
+    {
+        $this->authorizeVendor();
+        abort_unless($this->assignedOrders()->whereKey($purchaseRequest->id)->exists(), 404);
+
+        DB::transaction(function () use ($purchaseRequest, $activityLogger): void {
+            $vendorId = Vendor::query()->where('user_id', auth()->id())->value('id');
+            $lockedOrder = PurchaseRequest::query()->lockForUpdate()->findOrFail($purchaseRequest->id);
+            abort_unless($vendorId !== null && $lockedOrder->vendor_id === $vendorId, 404);
+            abort_unless($lockedOrder->status === 'shipped', 409, 'Pesanan belum dikirim.');
+            $lockedOrder->update(['status' => 'arrived']);
+            $activityLogger->record(auth()->user(), 'procurement_arrived_by_vendor', $lockedOrder);
+        });
+
+        return redirect()->route('vendor.orders.show', $purchaseRequest)->with('status', 'Pesanan ditandai sudah sampai. Operasional dapat mencatat penerimaan.');
+    }
+
     private function authorizeVendor(): void
     {
         abort_unless(auth()->user()?->role === 'vendor' && auth()->user()->status === 'active', 403);
@@ -50,6 +89,6 @@ class VendorOrderController extends Controller
         return PurchaseRequest::query()
             ->when($vendorId === null, fn (Builder $query) => $query->whereRaw('1 = 0'))
             ->when($vendorId !== null, fn (Builder $query) => $query->where('vendor_id', $vendorId))
-            ->whereIn('status', ['forwarded', 'completed']);
+            ->whereIn('status', ['forwarded', 'shipped', 'arrived', 'completed']);
     }
 }

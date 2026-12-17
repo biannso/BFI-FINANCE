@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseRequest extends Model
 {
-    protected $fillable = ['need_request_id', 'submitted_by', 'vendor_id', 'procurement_number', 'status', 'note', 'total_amount', 'approved_by', 'approved_at', 'forwarded_at', 'forwarded_by', 'decision_note', 'submitted_at'];
+    protected $fillable = ['need_request_id', 'submitted_by', 'vendor_id', 'procurement_number', 'status', 'note', 'request_reason', 'total_amount', 'approved_by', 'approved_at', 'forwarded_at', 'forwarded_by', 'decision_note', 'submitted_at'];
 
     protected function casts(): array
     {

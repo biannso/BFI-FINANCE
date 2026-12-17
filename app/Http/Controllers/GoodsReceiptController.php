@@ -15,8 +15,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class GoodsReceiptController extends Controller
@@ -24,7 +24,7 @@ class GoodsReceiptController extends Controller
     public function index(): View
     {
         $this->authorizeOperationalStaff();
-        $orders = PurchaseRequest::query()->whereIn('status', ['forwarded', 'completed'])->with(['vendor', 'needRequest', 'items'])->latest()->paginate(12);
+        $orders = PurchaseRequest::query()->whereIn('status', ['arrived', 'completed'])->with(['vendor', 'needRequest', 'items'])->latest()->paginate(12);
         $receipts = GoodsReceipt::query()->with(['purchaseRequest.vendor', 'receiver'])->latest()->paginate(10, ['*'], 'receipts_page');
 
         return view('support.receipts.index', compact('orders', 'receipts'));
@@ -33,7 +33,7 @@ class GoodsReceiptController extends Controller
     public function create(PurchaseRequest $purchaseRequest): View
     {
         $this->authorizeOperationalStaff();
-        abort_unless($purchaseRequest->status === 'forwarded', 404);
+        abort_unless(in_array($purchaseRequest->status, ['arrived'], true), 404);
         $purchaseRequest->load(['items.atkItem', 'vendor', 'needRequest']);
         $receivedQuantities = GoodsReceiptItem::query()
             ->whereHas('receipt', fn (Builder $query) => $query->where('purchase_request_id', $purchaseRequest->id)->whereNotNull('confirmed_at'))
@@ -47,7 +47,7 @@ class GoodsReceiptController extends Controller
     public function store(Request $request, PurchaseRequest $purchaseRequest): RedirectResponse
     {
         $this->authorizeOperationalStaff();
-        abort_unless($purchaseRequest->status === 'forwarded', 404);
+        abort_unless(in_array($purchaseRequest->status, ['arrived'], true), 404);
         $data = $request->validate([
             'received_on' => ['required', 'date', 'before_or_equal:today'],
             'items' => ['required', 'array', 'min:1'],
@@ -55,10 +55,14 @@ class GoodsReceiptController extends Controller
             'items.*.quantity_received' => ['required', 'integer', 'min:0', 'max:1000000'],
             'note' => ['nullable', 'string', 'max:1000'],
         ]);
-        abort_unless(collect($data['items'])->contains(fn (array $item): bool => (int) $item['quantity_received'] > 0), 422, 'Isi jumlah barang yang diterima.');
+        if (! collect($data['items'])->contains(fn (array $item): bool => (int) $item['quantity_received'] > 0)) {
+            throw ValidationException::withMessages([
+                'items' => 'Jumlah diterima tidak boleh semuanya 0. Masukkan jumlah lebih dari 0 setidaknya untuk satu barang.',
+            ]);
+        }
 
         $receipt = DB::transaction(function () use ($purchaseRequest, $data): GoodsReceipt {
-            $lockedOrder = PurchaseRequest::query()->lockForUpdate()->whereKey($purchaseRequest->id)->where('status', 'forwarded')->firstOrFail();
+            $lockedOrder = PurchaseRequest::query()->lockForUpdate()->whereKey($purchaseRequest->id)->whereIn('status', ['arrived'])->firstOrFail();
             $receipt = GoodsReceipt::create([
                 'receipt_number' => 'TMP-'.now()->format('YmdHis').random_int(10, 99),
                 'purchase_request_id' => $lockedOrder->id,
@@ -102,7 +106,7 @@ class GoodsReceiptController extends Controller
                 throw ValidationException::withMessages(['receipt' => 'Penerimaan ini sudah dikonfirmasi sebelumnya.']);
             }
             $order = PurchaseRequest::query()->lockForUpdate()->findOrFail($receipt->purchase_request_id);
-            if ($order->status !== 'forwarded') {
+            if (! in_array($order->status, ['arrived'], true)) {
                 throw ValidationException::withMessages(['receipt' => 'Pesanan tidak lagi menunggu penerimaan.']);
             }
 
@@ -159,7 +163,9 @@ class GoodsReceiptController extends Controller
             });
             if ($isComplete) {
                 $order->update(['status' => 'completed']);
-                $order->needRequest()->update(['procurement_status' => 'completed']);
+                if ($order->need_request_id !== null) {
+                    $order->needRequest()->update(['procurement_status' => 'completed']);
+                }
             }
 
         });

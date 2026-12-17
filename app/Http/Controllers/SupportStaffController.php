@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AtkItem;
 use App\Models\NeedRequest;
 use App\Models\PurchaseRequest;
+use App\Models\StockMutation;
 use App\Models\Vendor;
 use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class SupportStaffController extends Controller
@@ -128,8 +130,12 @@ class SupportStaffController extends Controller
         $this->authorizeOperationalStaff();
         abort_unless($this->branchNeeds()->whereKey($needRequest->id)->exists(), 404);
         $needRequest->load(['user', 'items.atkItem', 'reviewer']);
+        $stockIssues = $needRequest->items->filter(fn ($requestItem): bool => ! $requestItem->atkItem
+            || $requestItem->atkItem->status !== 'active'
+            || $requestItem->atkItem->stock < $requestItem->quantity
+        );
 
-        return view('support.inspections.show', compact('needRequest'));
+        return view('support.inspections.show', compact('needRequest', 'stockIssues'));
     }
 
     public function inspect(Request $request, NeedRequest $needRequest, ActivityLogger $activityLogger): RedirectResponse
@@ -137,20 +143,70 @@ class SupportStaffController extends Controller
         $this->authorizeOperationalStaff();
         abort_unless($this->branchNeeds()->whereKey($needRequest->id)->exists(), 404);
         $data = $request->validate(['inspection_status' => ['required', Rule::in(['checked', 'needs_revision'])], 'inspection_note' => ['required', 'string', 'min:5', 'max:1000']]);
-        $updated = NeedRequest::query()->whereKey($needRequest->id)->whereIn('inspection_status', ['pending', 'needs_revision'])->update([...$data, 'inspected_by' => auth()->id(), 'inspected_at' => now(), 'updated_at' => now()]);
+        $updated = DB::transaction(function () use ($needRequest, $data): int {
+            $lockedRequest = NeedRequest::query()->lockForUpdate()->find($needRequest->id);
+
+            if (! $lockedRequest || ! in_array($lockedRequest->inspection_status, ['pending', 'needs_revision'], true)) {
+                return 0;
+            }
+
+            if ($data['inspection_status'] === 'checked') {
+                $requestItems = $lockedRequest->items()->get();
+                $atkItems = AtkItem::query()
+                    ->whereIn('id', $requestItems->pluck('atk_item_id')->filter()->unique())
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+                $requestedQuantities = $requestItems->groupBy('atk_item_id')->map(fn ($items) => $items->sum('quantity'));
+                $stockIssues = $requestedQuantities->filter(function (int $quantity, string|int $itemId) use ($atkItems): bool {
+                    $atkItem = $atkItems->get($itemId);
+
+                    return ! $atkItem || $atkItem->status !== 'active' || $atkItem->stock < $quantity;
+                });
+
+                if ($stockIssues->isNotEmpty()) {
+                    $itemNames = $stockIssues->keys()->map(fn ($itemId) => $requestItems->firstWhere('atk_item_id', $itemId)?->item_name ?? 'Barang tidak tersedia')->unique()->implode(', ');
+
+                    throw ValidationException::withMessages([
+                        'inspection_status' => "Stok tidak mencukupi untuk: {$itemNames}. Pengajuan hanya dapat ditolak sampai stok tersedia.",
+                    ]);
+                }
+                foreach ($requestedQuantities as $itemId => $quantity) {
+                    $atkItem = $atkItems->get($itemId);
+                    $stockBefore = $atkItem->stock;
+                    $atkItem->update(['stock' => $stockBefore - $quantity]);
+                    StockMutation::create([
+                        'atk_item_id' => $atkItem->id,
+                        'user_id' => auth()->id(),
+                        'mutation_type' => 'need_fulfillment',
+                        'quantity_change' => -$quantity,
+                        'stock_before' => $stockBefore,
+                        'stock_after' => $stockBefore - $quantity,
+                        'reference_number' => 'KB-'.str_pad((string) $lockedRequest->id, 5, '0', STR_PAD_LEFT),
+                        'note' => 'Pemenuhan kebutuhan ATK '.$requestItems->firstWhere('atk_item_id', $itemId)->item_name,
+                    ]);
+                }
+                $lockedRequest->update(['status' => 'approved', ...$data, 'inspected_by' => auth()->id(), 'inspected_at' => now()]);
+            } else {
+                $lockedRequest->update(['status' => 'rejected', 'inspection_status' => 'checked', 'inspection_note' => $data['inspection_note'], 'inspected_by' => auth()->id(), 'inspected_at' => now()]);
+            }
+
+            return 1;
+        });
         if ($updated === 0) {
             return back()->withErrors(['inspection_status' => 'Kebutuhan ini sudah diperiksa. Muat ulang untuk melihat status terbaru.']);
         }
-        $activityLogger->record(auth()->user(), 'need_request_inspected', $needRequest->fresh(), ['inspection_status' => $data['inspection_status'], 'inspection_note' => $data['inspection_note']]);
+        $activityLogger->record(auth()->user(), $data['inspection_status'] === 'checked' ? 'need_request_approved_by_operational' : 'need_request_rejected_by_operational', $needRequest->fresh(), ['inspection_status' => $data['inspection_status'], 'inspection_note' => $data['inspection_note']]);
 
-        return redirect()->route('support.inspections.show', $needRequest)->with('status', 'Hasil pemeriksaan berhasil dicatat.');
+        return redirect()->route('support.inspections.show', $needRequest)->with('status', $data['inspection_status'] === 'checked' ? 'Kebutuhan disetujui dan stok langsung diperbarui.' : 'Pengajuan kebutuhan berhasil ditolak.');
     }
 
     public function purchaseRequests(): View
     {
         $this->authorizeOperationalStaff();
         $requests = PurchaseRequest::query()->whereHas('needRequest.user', fn (Builder $query) => $query->where('role', 'support_staff')->where('company_name', auth()->user()->company_name))->with(['needRequest.user', 'vendor', 'items'])->latest()->paginate(12);
-        $eligibleNeeds = $this->branchNeeds()->with(['user', 'items'])->where('inspection_status', 'checked')->whereDoesntHave('purchaseRequests', fn (Builder $query) => $query->whereIn('status', ['draft', 'submitted', 'approved', 'revision', 'forwarded', 'completed']))->latest()->limit(8)->get();
+        $eligibleNeeds = $this->branchNeeds()->with(['user', 'items'])->where('inspection_status', 'checked')->whereDoesntHave('purchaseRequests', fn (Builder $query) => $query->whereIn('status', ['draft', 'submitted', 'approved', 'revision', 'forwarded', 'shipped', 'completed']))->latest()->limit(8)->get();
 
         return view('support.procurement.index', compact('requests', 'eligibleNeeds'));
     }
@@ -257,7 +313,7 @@ class SupportStaffController extends Controller
             $lockedNeed = NeedRequest::query()->lockForUpdate()->with('items')->findOrFail($needRequest->id);
             abort_unless($lockedNeed->inspection_status === 'checked' && $lockedNeed->user()->where('role', 'support_staff')->where('company_name', auth()->user()->company_name)->exists(), 422);
             abort_if($lockedNeed->procurement_status === 'submitted', 409);
-            abort_if($lockedNeed->purchaseRequests()->whereIn('status', ['draft', 'submitted', 'approved', 'revision', 'forwarded', 'completed'])->exists(), 409, 'Kebutuhan ini sudah memiliki pengajuan pengadaan.');
+            abort_if($lockedNeed->purchaseRequests()->whereIn('status', ['draft', 'submitted', 'approved', 'revision', 'forwarded', 'shipped', 'completed'])->exists(), 409, 'Kebutuhan ini sudah memiliki pengajuan pengadaan.');
             abort_unless(count($data['prices']) === $lockedNeed->items->count(), 422, 'Harga wajib diisi untuk setiap barang yang diajukan.');
             $vendor = Vendor::query()->whereKey($data['vendor_id'])->where('status', 'active')->firstOrFail();
             $purchase = PurchaseRequest::create([

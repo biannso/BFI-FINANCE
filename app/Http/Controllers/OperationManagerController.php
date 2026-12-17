@@ -174,16 +174,93 @@ class OperationManagerController extends Controller
     {
         $this->authorizeManager();
         $range = $this->dateRange($request);
-        $receipts = GoodsReceiptItem::query()->with(['receipt', 'purchaseItem'])
-            ->whereHas('receipt', fn (Builder $query) => $query->whereNotNull('confirmed_at')->whereBetween('confirmed_at', [$range['start'], $range['end']])->whereHas('purchaseRequest.submitter', fn (Builder $userQuery) => $userQuery->where('company_name', auth()->user()->company_name)))
-            ->get();
+        $receipts = $this->expenseReceiptItemsQuery($range)->with(['receipt', 'purchaseItem'])->get();
         $procurementTotal = $receipts->sum(fn ($receiptItem): float => (float) $receiptItem->purchaseItem->unit_price * $receiptItem->quantity_received);
-        $directPurchases = DirectPurchase::query()->with('creator')->whereBetween('purchased_on', [$range['startDate'], $range['endDate']])
-            ->whereHas('creator', fn (Builder $query) => $query->where('company_name', auth()->user()->company_name))
-            ->orderByDesc('purchased_on')->get();
+        $directPurchases = $this->directPurchasesQuery($range)->with('creator')->orderByDesc('purchased_on')->get();
         $directTotal = $directPurchases->sum(fn (DirectPurchase $purchase): float => (float) $purchase->total_amount);
 
         return view('manager.reports.expenses', ['range' => $range, 'procurementTotal' => $procurementTotal, 'directPurchases' => $directPurchases, 'directTotal' => $directTotal, 'total' => $procurementTotal + $directTotal, 'transactionCount' => $receipts->count() + $directPurchases->count()]);
+    }
+
+    public function exportExpenseReport(Request $request): StreamedResponse
+    {
+        $this->authorizeManager();
+        $range = $this->dateRange($request);
+        $receiptItems = $this->expenseReceiptItemsQuery($range)
+            ->with(['receipt.receiver', 'receipt.purchaseRequest.vendor', 'purchaseItem']);
+        $directPurchases = $this->directPurchasesQuery($range)->with('creator');
+
+        return response()->streamDownload(function () use ($receiptItems, $directPurchases): void {
+            $output = fopen('php://output', 'wb');
+            fwrite($output, "\xEF\xBB\xBF");
+            fputcsv($output, ['Jenis Pengeluaran', 'Tanggal', 'Nomor Transaksi', 'Nomor Referensi', 'Barang', 'Jumlah', 'Satuan', 'Harga Satuan', 'Nilai Aktual', 'Vendor/Penjual', 'Dicatat Oleh', 'Catatan']);
+
+            $receiptItems->chunkById(200, function ($items) use ($output): void {
+                foreach ($items as $receiptItem) {
+                    $receipt = $receiptItem->receipt;
+                    $purchaseRequest = $receipt->purchaseRequest;
+                    $purchaseItem = $receiptItem->purchaseItem;
+                    $unitPrice = (float) $purchaseItem->unit_price;
+
+                    fputcsv($output, [
+                        'Pengadaan rutin',
+                        $receipt->confirmed_at?->format('Y-m-d') ?? $receipt->received_on->format('Y-m-d'),
+                        $this->csvSafeValue($receipt->receipt_number),
+                        $this->csvSafeValue($purchaseRequest->procurement_number),
+                        $this->csvSafeValue($purchaseItem->item_name),
+                        $receiptItem->quantity_received,
+                        $this->csvSafeValue($purchaseItem->unit),
+                        number_format($unitPrice, 2, '.', ''),
+                        number_format($unitPrice * $receiptItem->quantity_received, 2, '.', ''),
+                        $this->csvSafeValue($purchaseRequest->vendor?->name),
+                        $this->csvSafeValue($receipt->receiver?->name),
+                        $this->csvSafeValue($receipt->note),
+                    ]);
+                }
+            });
+
+            $directPurchases->chunkById(200, function ($purchases) use ($output): void {
+                foreach ($purchases as $purchase) {
+                    fputcsv($output, [
+                        'Pembelian langsung',
+                        $purchase->purchased_on->format('Y-m-d'),
+                        $this->csvSafeValue($purchase->purchase_number),
+                        '',
+                        $this->csvSafeValue($purchase->item_name),
+                        $purchase->quantity,
+                        $this->csvSafeValue($purchase->unit),
+                        number_format((float) $purchase->unit_price, 2, '.', ''),
+                        number_format((float) $purchase->total_amount, 2, '.', ''),
+                        $this->csvSafeValue($purchase->seller_name),
+                        $this->csvSafeValue($purchase->creator?->name),
+                        $this->csvSafeValue($purchase->note),
+                    ]);
+                }
+            });
+
+            fclose($output);
+        }, 'laporan-pengeluaran-'.now()->format('Ymd-His').'.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    /** @param array{start: string, end: string, startDate: string, endDate: string} $range */
+    private function expenseReceiptItemsQuery(array $range): Builder
+    {
+        return GoodsReceiptItem::query()
+            ->whereHas('receipt', fn (Builder $query) => $query
+                ->whereNotNull('confirmed_at')
+                ->whereBetween('confirmed_at', [$range['start'], $range['end']])
+                ->whereHas('purchaseRequest.submitter', fn (Builder $userQuery) => $userQuery->where('company_name', auth()->user()->company_name)));
+    }
+
+    /** @param array{start: string, end: string, startDate: string, endDate: string} $range */
+    private function directPurchasesQuery(array $range): Builder
+    {
+        return DirectPurchase::query()
+            ->whereDate('purchased_on', '>=', $range['startDate'])
+            ->whereDate('purchased_on', '<=', $range['endDate'])
+            ->whereHas('creator', fn (Builder $query) => $query->where('company_name', auth()->user()->company_name));
     }
 
     private function authorizeManager(): void

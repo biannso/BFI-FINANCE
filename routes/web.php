@@ -9,6 +9,7 @@ use App\Http\Controllers\EmployeeAccountController;
 use App\Http\Controllers\GoodsReceiptController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\NeedRequestController;
+use App\Http\Controllers\OperationalProcurementController;
 use App\Http\Controllers\OperationManagerController;
 use App\Http\Controllers\PasswordChangeController;
 use App\Http\Controllers\ProcurementApprovalController;
@@ -41,9 +42,14 @@ Route::middleware('auth')->group(function () {
             Route::get('/dashboard', 'dashboard')->name('dashboard');
             Route::get('/orders', 'index')->name('orders.index');
             Route::get('/orders/{purchaseRequest}', 'show')->name('orders.show');
+            Route::post('/orders/{purchaseRequest}/ship', 'ship')->name('orders.ship');
+            Route::post('/orders/{purchaseRequest}/arrive', 'arrive')->name('orders.arrive');
         });
 
         Route::prefix('operational')->name('operational.')->group(function () {
+            Route::get('/procurement', [OperationalProcurementController::class, 'index'])->name('procurement.index');
+            Route::get('/procurement/create', [OperationalProcurementController::class, 'create'])->name('procurement.create');
+            Route::post('/procurement', [OperationalProcurementController::class, 'store'])->name('procurement.store');
             Route::get('/receipts', [GoodsReceiptController::class, 'index'])->name('receipts.index');
             Route::get('/receipts/create/{purchaseRequest}', [GoodsReceiptController::class, 'create'])->name('receipts.create');
             Route::post('/receipts/{purchaseRequest}', [GoodsReceiptController::class, 'store'])->name('receipts.store');
@@ -96,9 +102,16 @@ Route::middleware('auth')->group(function () {
             Route::post('/', 'store')->name('store');
             Route::get('/{vendor}/edit', 'edit')->name('edit');
             Route::put('/{vendor}', 'update')->name('update');
+            Route::post('/{vendor}/toggle-status', 'toggleStatus')->name('toggle-status');
         });
 
         Route::prefix('manager')->name('manager.')->group(function () {
+            Route::prefix('direct-purchases')->name('direct-purchases.')->controller(DirectPurchaseController::class)->group(function () {
+                Route::get('/', 'index')->name('index');
+                Route::get('/{directPurchase}', 'show')->name('show');
+                Route::get('/{directPurchase}/evidence', 'downloadEvidence')->name('evidence');
+            });
+
             Route::controller(OperationManagerController::class)->group(function () {
                 Route::get('/dashboard', 'dashboard')->name('dashboard');
                 Route::get('/approvals', 'approvals')->name('approvals.index');
@@ -107,8 +120,10 @@ Route::middleware('auth')->group(function () {
                 Route::post('/approvals/{needRequest}/reject', 'reject')->name('approvals.reject');
                 Route::get('/reports/procurement', 'procurementReport')->name('reports.procurement');
                 Route::get('/reports/procurement/export', 'exportProcurementReport')->name('reports.procurement.export');
+                Route::get('/reports/expenses/export', 'exportExpenseReport')->name('reports.expenses.export');
                 Route::get('/reports/expenses', 'expenseReport')->name('reports.expenses');
             });
+            Route::get('/reports/assets/export', [AssetController::class, 'exportManagerReport'])->name('reports.assets.export');
             Route::get('/reports/assets', [AssetController::class, 'managerReport'])->name('reports.assets');
             Route::get('/procurements', [ProcurementApprovalController::class, 'index'])->name('procurements.index');
             Route::get('/procurements/{purchaseRequest}', [ProcurementApprovalController::class, 'show'])->name('procurements.show');

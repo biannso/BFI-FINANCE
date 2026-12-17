@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\ActivityLog;
 use App\Models\Vendor;
 use App\Services\ActivityLogger;
 use Illuminate\Database\Eloquent\Builder;
@@ -28,7 +27,8 @@ class VendorManagementController extends Controller
             ->when($filters['search'] !== '', fn (Builder $query) => $query->where(fn (Builder $nested) => $nested
                 ->where('vendor_code', 'like', '%'.$filters['search'].'%')
                 ->orWhere('name', 'like', '%'.$filters['search'].'%')
-                ->orWhere('email', 'like', '%'.$filters['search'].'%')))
+                ->orWhere('email', 'like', '%'.$filters['search'].'%')
+                ->orWhereHas('user', fn (Builder $user) => $user->where('email', 'like', '%'.$filters['search'].'%'))))
             ->when($filters['status'] !== 'all', fn (Builder $query) => $query->where('status', $filters['status']))
             ->orderBy('name')
             ->paginate(12)
@@ -89,6 +89,23 @@ class VendorManagementController extends Controller
         });
 
         return redirect()->route('support.vendors.index')->with('status', 'Data vendor berhasil diperbarui.');
+    }
+
+    public function toggleStatus(Vendor $vendor, ActivityLogger $activityLogger): RedirectResponse
+    {
+        $this->authorizeOperationalStaff();
+        abort_unless(in_array($vendor->status, ['active', 'inactive'], true), 409, 'Hanya vendor aktif atau tidak aktif yang dapat diubah statusnya.');
+        DB::transaction(function () use ($vendor, $activityLogger): void {
+            $lockedVendor = Vendor::query()->lockForUpdate()->with('user')->findOrFail($vendor->id);
+            abort_unless(in_array($lockedVendor->status, ['active', 'inactive'], true), 409);
+            $newStatus = $lockedVendor->status === 'active' ? 'inactive' : 'active';
+            $oldStatus = $lockedVendor->status;
+            $lockedVendor->update(['status' => $newStatus]);
+            $lockedVendor->user?->update(['status' => $newStatus]);
+            $activityLogger->record(auth()->user(), 'vendor_status_changed', $lockedVendor, ['before' => $oldStatus, 'after' => $newStatus]);
+        });
+
+        return redirect()->route('support.vendors.index')->with('status', 'Status vendor dan akun login berhasil diperbarui.');
     }
 
     private function authorizeOperationalStaff(): void
