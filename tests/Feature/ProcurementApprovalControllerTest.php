@@ -26,8 +26,16 @@ class ProcurementApprovalControllerTest extends TestCase
 
         $this->actingAs($manager)->post('/manager/procurements/'.$purchase->id.'/decision', ['decision' => 'approved'])
             ->assertRedirect('/manager/procurements/'.$purchase->id);
-        $this->get('/manager/procurements')->assertOk();
-        $this->get('/manager/procurements/'.$purchase->id)->assertOk();
+        $this->get('/manager/procurements')
+            ->assertOk()
+            ->assertSee('Persetujuan Pengadaan Mandiri')
+            ->assertSee('class="nav-link active"', false);
+        $this->get('/manager/procurements/'.$purchase->id)
+            ->assertOk()
+            ->assertSee('Kembali ke Persetujuan Pengadaan')
+            ->assertSee('status-pill status-approved', false)
+            ->assertSee('Riwayat Keputusan')
+            ->assertDontSee('Setujui Pengadaan');
         $this->get('/manager/reports/assets')->assertOk();
         $this->get('/manager/reports/expenses')->assertOk();
         $this->assertDatabaseHas('purchase_requests', ['id' => $purchase->id, 'status' => 'approved', 'approved_by' => $manager->id]);

@@ -103,6 +103,9 @@ Route::middleware('auth')->group(function () {
             Route::get('/{vendor}/edit', 'edit')->name('edit');
             Route::put('/{vendor}', 'update')->name('update');
             Route::post('/{vendor}/toggle-status', 'toggleStatus')->name('toggle-status');
+            Route::post('/{vendor}/reset-password', 'resetPassword')->name('reset-password');
+            Route::get('/{vendor}/temporary-password', 'showTemporaryPassword')->name('password.show');
+            Route::delete('/{vendor}', 'delete')->name('destroy');
         });
 
         Route::prefix('manager')->name('manager.')->group(function () {

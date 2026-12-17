@@ -263,7 +263,7 @@ class SupportStaffController extends Controller
                 $locked->items()->updateOrCreate(['need_request_item_id' => $needItem->id], ['atk_item_id' => $needItem->atk_item_id, 'item_name' => $needItem->item_name, 'unit' => $needItem->unit, 'quantity' => $needItem->quantity, 'unit_price' => $unitPrice, 'subtotal' => $subtotal]);
             }
             $isSubmitting = $data['submit_action'] === 'submit';
-            $locked->update(['vendor_id' => $vendor->id, 'note' => $data['note'] ?? null, 'total_amount' => $totalAmount, 'status' => $isSubmitting ? 'submitted' : 'draft', 'submitted_at' => $isSubmitting ? now() : null]);
+            $locked->update(['vendor_id' => $vendor->id, 'vendor_name' => $vendor->name, 'vendor_code' => $vendor->vendor_code, 'note' => $data['note'] ?? null, 'total_amount' => $totalAmount, 'status' => $isSubmitting ? 'submitted' : 'draft', 'submitted_at' => $isSubmitting ? now() : null]);
             if ($isSubmitting) {
                 $locked->needRequest->update(['procurement_status' => 'submitted', 'procurement_submitted_by' => auth()->id(), 'procurement_submitted_at' => now()]);
             }
@@ -292,7 +292,7 @@ class SupportStaffController extends Controller
                 $totalAmount += $subtotal;
                 $locked->items()->updateOrCreate(['need_request_item_id' => $needItem->id], ['atk_item_id' => $needItem->atk_item_id, 'item_name' => $needItem->item_name, 'unit' => $needItem->unit, 'quantity' => $needItem->quantity, 'unit_price' => $unitPrice, 'subtotal' => $subtotal]);
             }
-            $locked->update(['vendor_id' => $vendor->id, 'note' => $data['note'] ?? null, 'total_amount' => $totalAmount, 'status' => 'submitted', 'submitted_at' => now(), 'approved_by' => null, 'approved_at' => null, 'decision_note' => null]);
+            $locked->update(['vendor_id' => $vendor->id, 'vendor_name' => $vendor->name, 'vendor_code' => $vendor->vendor_code, 'note' => $data['note'] ?? null, 'total_amount' => $totalAmount, 'status' => 'submitted', 'submitted_at' => now(), 'approved_by' => null, 'approved_at' => null, 'decision_note' => null]);
             $activityLogger->record(auth()->user(), 'procurement_resubmitted', $locked, ['vendor_id' => $vendor->id, 'total_amount' => $totalAmount]);
         });
 
@@ -320,6 +320,8 @@ class SupportStaffController extends Controller
                 'need_request_id' => $lockedNeed->id,
                 'submitted_by' => auth()->id(),
                 'vendor_id' => $vendor->id,
+                'vendor_name' => $vendor->name,
+                'vendor_code' => $vendor->vendor_code,
                 'status' => $data['submit_action'] === 'submit' ? 'submitted' : 'draft',
                 'note' => $data['note'] ?? null,
                 'submitted_at' => $data['submit_action'] === 'submit' ? now() : null,

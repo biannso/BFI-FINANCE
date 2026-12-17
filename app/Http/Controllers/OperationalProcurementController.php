@@ -48,6 +48,8 @@ class OperationalProcurementController extends Controller
             $purchaseRequest = PurchaseRequest::create([
                 'submitted_by' => auth()->id(),
                 'vendor_id' => $vendor->id,
+                'vendor_name' => $vendor->name,
+                'vendor_code' => $vendor->vendor_code,
                 'status' => 'submitted',
                 'request_reason' => trim($data['request_reason']),
                 'note' => $data['note'] ?? null,

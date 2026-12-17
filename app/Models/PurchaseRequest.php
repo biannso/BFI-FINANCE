@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class PurchaseRequest extends Model
 {
-    protected $fillable = ['need_request_id', 'submitted_by', 'vendor_id', 'procurement_number', 'status', 'note', 'request_reason', 'total_amount', 'approved_by', 'approved_at', 'forwarded_at', 'forwarded_by', 'decision_note', 'submitted_at'];
+    protected $fillable = ['need_request_id', 'submitted_by', 'vendor_id', 'vendor_name', 'vendor_code', 'procurement_number', 'status', 'note', 'request_reason', 'total_amount', 'approved_by', 'approved_at', 'forwarded_at', 'forwarded_by', 'decision_note', 'submitted_at'];
 
     protected function casts(): array
     {
@@ -33,6 +33,16 @@ class PurchaseRequest extends Model
     public function vendor(): BelongsTo
     {
         return $this->belongsTo(Vendor::class);
+    }
+
+    public function getVendorDisplayNameAttribute(): string
+    {
+        return $this->vendor?->name ?? $this->vendor_name ?? 'Vendor dihapus';
+    }
+
+    public function getVendorDisplayCodeAttribute(): ?string
+    {
+        return $this->vendor?->vendor_code ?? $this->vendor_code;
     }
 
     public function approver(): BelongsTo

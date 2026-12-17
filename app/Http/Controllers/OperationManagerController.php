@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Asset;
 use App\Models\DirectPurchase;
 use App\Models\GoodsReceiptItem;
 use App\Models\NeedRequest;
@@ -11,6 +12,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -25,9 +27,29 @@ class OperationManagerController extends Controller
         $this->authorizeManager();
         $range = $this->dateRange($request);
         $baseQuery = $this->branchRequests()->where('inspection_status', 'checked')->whereBetween('created_at', [$range['start'], $range['end']]);
+        $receiptItems = $this->expenseReceiptItemsQuery($range);
+        $routineExpense = (clone $receiptItems)
+            ->join('purchase_request_items', 'goods_receipt_items.purchase_request_item_id', '=', 'purchase_request_items.id')
+            ->sum(DB::raw('purchase_request_items.unit_price * goods_receipt_items.quantity_received'));
+        $directPurchases = $this->directPurchasesQuery($range);
+        $directExpense = (clone $directPurchases)->sum('total_amount');
+        $assetConditions = Asset::query()
+            ->whereHas('creator', fn (Builder $query) => $query->where('company_name', auth()->user()->company_name))
+            ->selectRaw('condition, SUM(quantity) as quantity')
+            ->groupBy('condition')
+            ->pluck('quantity', 'condition');
+        $assetTotal = (int) $assetConditions->sum();
+        $assetsNeedingAttention = (int) ($assetConditions->get('needs_repair', 0) + $assetConditions->get('damaged', 0));
 
         return view('manager.dashboard', [
             'range' => $range,
+            'routineExpense' => $routineExpense,
+            'directExpense' => $directExpense,
+            'totalExpense' => $routineExpense + $directExpense,
+            'expenseTransactionCount' => (clone $receiptItems)->distinct('goods_receipt_id')->count('goods_receipt_id') + (clone $directPurchases)->count(),
+            'assetTotal' => $assetTotal,
+            'assetsNeedingAttention' => $assetsNeedingAttention,
+            'assetConditions' => $assetConditions,
             'pendingVendors' => User::query()->where('role', 'vendor')->where('status', 'pending')->count(),
             'requestCount' => (clone $baseQuery)->count(),
             'pendingCount' => (clone $baseQuery)->where('status', 'submitted')->where('inspection_status', 'checked')->count(),
@@ -212,7 +234,7 @@ class OperationManagerController extends Controller
                         $this->csvSafeValue($purchaseItem->unit),
                         number_format($unitPrice, 2, '.', ''),
                         number_format($unitPrice * $receiptItem->quantity_received, 2, '.', ''),
-                        $this->csvSafeValue($purchaseRequest->vendor?->name),
+                        $this->csvSafeValue($purchaseRequest->vendor_display_name),
                         $this->csvSafeValue($receipt->receiver?->name),
                         $this->csvSafeValue($receipt->note),
                     ]);

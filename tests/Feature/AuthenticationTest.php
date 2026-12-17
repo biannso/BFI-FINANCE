@@ -74,11 +74,44 @@ class AuthenticationTest extends TestCase
         $this->get('/dashboard/vendor')->assertForbidden();
     }
 
+    public function test_revisiting_password_change_after_success_redirects_to_role_dashboard(): void
+    {
+        $user = $this->account(['password_reset_required' => true]);
+
+        $this->actingAs($user)->put('/password/change', [
+            'current_password' => 'StrongPassword123',
+            'password' => 'ChangedPassword456',
+            'password_confirmation' => 'ChangedPassword456',
+        ])->assertRedirect('/dashboard');
+
+        $this->get('/password/change')->assertRedirect('/dashboard');
+        $this->put('/password/change', [
+            'current_password' => 'ChangedPassword456',
+            'password' => 'ChangedPassword789',
+            'password_confirmation' => 'ChangedPassword789',
+        ])->assertRedirect('/dashboard');
+        $this->assertTrue(Hash::check('ChangedPassword456', $user->fresh()->password));
+    }
+
     public function test_vendor_dashboard_requires_authentication_and_logout_ends_session(): void
     {
         $this->get('/dashboard/vendor')->assertRedirect('/');
         $user = $this->account(['role' => 'vendor']);
         $this->actingAs($user)->get('/vendor/dashboard')->assertOk();
+        $this->post('/logout')->assertRedirect('/');
+        $this->assertGuest();
+    }
+
+    public function test_operational_stock_report_has_a_working_logout_control(): void
+    {
+        $user = $this->account();
+
+        $this->actingAs($user)
+            ->get('/operational/reports')
+            ->assertOk()
+            ->assertSee(route('logout'), false)
+            ->assertSee('Keluar');
+
         $this->post('/logout')->assertRedirect('/');
         $this->assertGuest();
     }

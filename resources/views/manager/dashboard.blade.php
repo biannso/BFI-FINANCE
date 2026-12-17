@@ -16,9 +16,9 @@
             </div>
             <div class="summary-grid manager-summary-grid">
                 <article class="summary-card"><div class="summary-icon icon-blue">▤</div><p>Total Pengajuan</p><strong>{{ number_format($requestCount, 0, ',', '.') }}</strong><small>Dalam periode terpilih</small></article>
-                <article class="summary-card"><div class="summary-icon icon-amber">Rp</div><p>Pengeluaran Aktual</p><strong class="summary-unavailable">Belum tersedia</strong><small>Belum ada transaksi terintegrasi</small></article>
-                <article class="summary-card"><div class="summary-icon icon-green">▧</div><p>Total Aset Kantor</p><strong class="summary-unavailable">Belum tersedia</strong><small>Data aset belum terhubung</small></article>
-                <article class="summary-card"><div class="summary-icon icon-orange">!</div><p>Aset Perlu Perhatian</p><strong class="summary-unavailable">Belum tersedia</strong><small>Data kondisi aset belum terhubung</small></article>
+                <article class="summary-card"><div class="summary-icon icon-amber">Rp</div><p>Pengeluaran Aktual</p><strong>Rp {{ number_format($totalExpense, 0, ',', '.') }}</strong><small>{{ number_format($expenseTransactionCount, 0, ',', '.') }} transaksi dalam periode</small></article>
+                <article class="summary-card"><div class="summary-icon icon-green">▧</div><p>Total Aset Kantor</p><strong>{{ number_format($assetTotal, 0, ',', '.') }}</strong><small>Unit aset di cabang</small></article>
+                <article class="summary-card"><div class="summary-icon icon-orange">!</div><p>Aset Perlu Perhatian</p><strong>{{ number_format($assetsNeedingAttention, 0, ',', '.') }}</strong><small>Unit perlu perbaikan atau rusak</small></article>
             </div>
             <section class="manager-panels">
                 <article class="panel manager-panel">
@@ -28,13 +28,13 @@
                 </article>
                 <article class="panel manager-panel data-availability-panel">
                     <div class="panel-heading"><div><h2>Komposisi Pengeluaran</h2><p>Nilai aktual tercatat, bukan estimasi pengajuan.</p></div></div>
-                    <div class="manager-stat-list"><div><span>Pengadaan rutin</span><strong>Belum tersedia</strong></div><div><span>Pembelian langsung</span><strong>Belum tersedia</strong></div><div><span>Total pengeluaran</span><strong>Belum tersedia</strong></div></div>
-                    <p class="panel-footnote">Sumber transaksi pengeluaran belum terhubung. Estimasi biaya dari pengajuan tidak dihitung sebagai pengeluaran.</p>
+                    <div class="manager-stat-list"><div><span>Pengadaan rutin</span><strong>Rp {{ number_format($routineExpense, 0, ',', '.') }}</strong></div><div><span>Pembelian langsung</span><strong>Rp {{ number_format($directExpense, 0, ',', '.') }}</strong></div><div><span>Total pengeluaran</span><strong>Rp {{ number_format($totalExpense, 0, ',', '.') }}</strong></div></div>
+                    <p class="panel-footnote">Pengeluaran dihitung dari barang yang sudah diterima dan pembelian langsung pada periode terpilih.</p>
                     <a class="text-link" href="{{ route('manager.reports.expenses') }}">Lihat laporan pengeluaran <span>→</span></a>
                 </article>
                 <article class="panel manager-panel data-availability-panel">
                     <div class="panel-heading"><div><h2>Kondisi Aset Kantor</h2><p>Ringkasan kondisi aset cabang.</p></div></div>
-                    <div class="asset-empty"><span class="empty-icon">▧</span><strong>Data aset belum tersedia</strong><p>Ringkasan kondisi akan tampil setelah data aset terhubung.</p></div>
+                    <div class="manager-stat-list"><div><span>Kondisi baik</span><strong>{{ number_format((int) $assetConditions->get('good', 0), 0, ',', '.') }}</strong></div><div><span>Perlu perbaikan</span><strong>{{ number_format((int) $assetConditions->get('needs_repair', 0), 0, ',', '.') }}</strong></div><div><span>Rusak</span><strong>{{ number_format((int) $assetConditions->get('damaged', 0), 0, ',', '.') }}</strong></div><div><span>Afkir</span><strong>{{ number_format((int) $assetConditions->get('disposed', 0), 0, ',', '.') }}</strong></div></div>
                     <p class="panel-footnote">Data kondisi aset tidak mengikuti filter periode pengajuan.</p>
                 </article>
                 <article class="panel manager-panel data-availability-panel followup-manager-panel">

@@ -14,6 +14,39 @@ class OperationalProcurementFlowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_procurement_item_dropdown_lists_active_atk_items_even_when_stock_is_zero(): void
+    {
+        $operator = $this->account('operational_staff', 'catalog-ops@example.test');
+        $availableItem = AtkItem::create(['code' => 'ATK-ZERO', 'name' => 'Map Stok Habis', 'category' => 'Arsip', 'unit' => 'Buah', 'stock' => 0, 'minimum_stock' => 1, 'status' => 'active', 'created_by' => $operator->id]);
+        AtkItem::create(['code' => 'ATK-INACTIVE', 'name' => 'Map Nonaktif', 'category' => 'Arsip', 'unit' => 'Buah', 'stock' => 10, 'minimum_stock' => 1, 'status' => 'inactive', 'created_by' => $operator->id]);
+
+        $this->actingAs($operator)
+            ->get(route('operational.procurement.create'))
+            ->assertOk()
+            ->assertSee('Map Stok Habis')
+            ->assertSee('stok 0 Buah')
+            ->assertDontSee('Map Nonaktif');
+    }
+
+    public function test_operational_staff_can_log_out_from_both_standalone_procurement_pages(): void
+    {
+        $operator = $this->account('operational_staff', 'logout-ops@example.test');
+
+        $this->actingAs($operator)
+            ->get(route('operational.procurement.index'))
+            ->assertOk()
+            ->assertSee(route('logout'), false)
+            ->assertSee('Keluar');
+
+        $this->get(route('operational.procurement.create'))
+            ->assertOk()
+            ->assertSee(route('logout'), false)
+            ->assertSee('Keluar');
+
+        $this->post(route('logout'))->assertRedirect('/');
+        $this->assertGuest();
+    }
+
     public function test_operational_staff_can_submit_standalone_procurement_for_manager_then_forward_approved_order(): void
     {
         $operator = $this->account('operational_staff', 'ops@example.test');
@@ -34,7 +67,11 @@ class OperationalProcurementFlowTest extends TestCase
         $purchaseRequest = PurchaseRequest::query()->firstOrFail();
         $this->assertNull($purchaseRequest->need_request_id);
         $this->assertDatabaseHas('purchase_request_items', ['purchase_request_id' => $purchaseRequest->id, 'atk_item_id' => $item->id, 'quantity' => 5, 'subtotal' => 125000]);
-        $this->actingAs($manager)->post(route('manager.procurements.decision', $purchaseRequest), ['decision' => 'approved'])->assertRedirect();
+        $this->actingAs($manager)->get(route('manager.procurements.index'))
+            ->assertOk()
+            ->assertSee('PNG-2026-00001')
+            ->assertSee('Persetujuan Pengadaan Mandiri');
+        $this->post(route('manager.procurements.decision', $purchaseRequest), ['decision' => 'approved'])->assertRedirect();
         $this->assertDatabaseHas('purchase_requests', ['id' => $purchaseRequest->id, 'status' => 'approved']);
         $this->actingAs($operator)->post(route('operational.procurement.forward', $purchaseRequest))->assertRedirect();
         $this->assertDatabaseHas('purchase_requests', ['id' => $purchaseRequest->id, 'status' => 'forwarded']);
