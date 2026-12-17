@@ -37,6 +37,8 @@
     "APP_SERVICES_CACHE": "/tmp/services.php",
     "VIEW_COMPILED_PATH": "/tmp",
     "LOG_CHANNEL": "stderr",
+    "DB_CONNECTION": "pgsql",
+    "DB_SSLMODE": "require",
     "SESSION_DRIVER": "cookie",
     "SESSION_SECURE_COOKIE": "true",
     "CACHE_STORE": "array"
